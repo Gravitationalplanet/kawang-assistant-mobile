@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         卡网助手·手机融合版
 // @namespace    https://github.com/Gravitationalplanet/kawang-assistant-mobile
-// @version      1.2.4
+// @version      1.2.5
 // @description  链动小铺/wzyp/16688/ldxp 增强：隐藏缺货、价格排序、自动填联系方式与安全密码、实时库存角标、aibijia.top 全网比价；手机端小圆钮可收起，浅色毛玻璃面板；适配 wzyp 手机 H5 与 16688 手机模板
 // @author       Gravitationalplanet（融合自 SuperMaxine、coderdkai、aibijia.top、GreasyFork 595073）
 // @license      MIT
@@ -826,12 +826,34 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
       badge.style.left = '100%';
       badge.style.top = '50%';
       badge.style.transform = 'translateY(-50%)';
-      badge.style.marginLeft = '4px';
-      badge.style.fontSize = '9px';
+      badge.style.marginLeft = '3px';
+      badge.style.fontSize = '8px';
       badge.style.lineHeight = '1.2';
-      badge.style.padding = '0 5px';
+      badge.style.padding = '0 3px';
       badge.style.zIndex = '2';
       anchor.appendChild(badge);
+      // 挤压兜底：若角标已经碰到右侧按钮区（窄屏/大字体），改放到价格块下方一行
+      requestAnimationFrame(function () {
+        if (!badge.isConnected) return;
+        var wrap = anchor.closest && anchor.closest('.bottom_btns_wrap');
+        var rightBox = wrap && wrap.querySelector('.right');
+        if (!rightBox) return;
+        var br = badge.getBoundingClientRect();
+        var rr = rightBox.getBoundingClientRect();
+        if (br.right + 2 > rr.left) {
+          badge.style.position = 'static';
+          badge.style.transform = '';
+          badge.style.left = '';
+          badge.style.top = '';
+          badge.style.marginLeft = '0';
+          badge.style.display = 'inline-flex';
+          if (anchor.parentElement && anchor.parentElement.style) {
+            anchor.parentElement.style.flexWrap = 'wrap';
+          }
+          badge.style.flexBasis = '100%';
+          badge.style.marginTop = '2px';
+        }
+      });
     } else {
       badge.style.marginLeft = '8px';
       priceEl.insertAdjacentElement('afterend', badge);
