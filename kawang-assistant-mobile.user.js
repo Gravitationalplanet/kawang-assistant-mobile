@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         卡网助手·手机融合版
 // @namespace    https://github.com/Gravitationalplanet/kawang-assistant-mobile
-// @version      1.2.2
+// @version      1.2.4
 // @description  链动小铺/wzyp/16688/ldxp 增强：隐藏缺货、价格排序、自动填联系方式与安全密码、实时库存角标、aibijia.top 全网比价；手机端小圆钮可收起，浅色毛玻璃面板；适配 wzyp 手机 H5 与 16688 手机模板
 // @author       Gravitationalplanet（融合自 SuperMaxine、coderdkai、aibijia.top、GreasyFork 595073）
 // @license      MIT
@@ -815,16 +815,21 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
     var badge = makePill(badgeId, desiredText, isOos, goodsKey);
     var isBottomBar = !!(priceEl.closest && priceEl.closest('.bottom_btns, .bottom_btns_wrap, .page-bottom'));
     if (isBottomBar) {
-      // 锚到外层 .goods-price（包含 ¥ 和数字），绝对定位不占布局流量
+      // 锚到外层 .goods-price（包含 ¥ 和数字），绝对定位不占布局流量。
+      // 该块是 flex-wrap：（含手续费）会换到第 2 行，角标放右上（top:0）不重叠；
+      // 没有 fee 时垂直居中。
       var anchor = (priceEl.parentElement && priceEl.parentElement.classList.contains('goods-price'))
         ? priceEl.parentElement : priceEl;
       anchor.style.position = 'relative';
       badge.style.position = 'absolute';
-      badge.style.right = '0';
-      badge.style.top = '-10px';
-      badge.style.marginLeft = '0';
-      badge.style.fontSize = '10px';
-      badge.style.lineHeight = '1.4';
+      badge.style.right = 'auto';
+      badge.style.left = '100%';
+      badge.style.top = '50%';
+      badge.style.transform = 'translateY(-50%)';
+      badge.style.marginLeft = '4px';
+      badge.style.fontSize = '9px';
+      badge.style.lineHeight = '1.2';
+      badge.style.padding = '0 5px';
       badge.style.zIndex = '2';
       anchor.appendChild(badge);
     } else {
