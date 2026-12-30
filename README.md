@@ -1,2 +1,62 @@
-# kawang-assistant-mobile
-四个卡网/比价油猴脚本融合版：链动小铺/wzyp/16688 隐藏缺货、价格排序、自动填联系方式与安全密码、实时库存角标、aibijia.top 全网比价；手机端小圆钮可收起，浅色毛玻璃面板
+# 卡网助手 · 手机融合版
+
+把四个油猴脚本合成为一个，面向手机浏览器 / 手机油猴（Tampermonkey、Violentmonkey 等）。
+
+## 安装
+
+1. 安装油猴管理器（手机可用 Tampermonkey / Violentmonkey）。
+2. 打开脚本原文：
+   <https://raw.githubusercontent.com/Gravitationalplanet/kawang-assistant-mobile/main/kawang-assistant-mobile.user.js>
+3. 在安装页确认安装。
+
+## 功能
+
+| 功能 | 适用页面 | 来源 |
+|---|---|---|
+| 隐藏缺货商品（可选，默认开） | 链动小铺 `pay.ldxp.cn/shop/*`、`wzyp.cn/shop/*` | ①③ |
+| 价格排序（默认 / 低→高 / 高→低）+ 瀑布流重排 | 同上 | ① |
+| 自动填联系方式 + 安全密码 | 链动小铺 / wzyp / 16688 | ①④ |
+| 实时库存角标（余 N / 缺货） | wzyp `/item/*`、16688 `/goods/*` | ④ |
+| aibijia.top 全网比价（地板价 / 质保参考价 / 收录数） | 16688、wzyp、kmdian、catfk、kami.su、chatgpt.com、claude.ai、gemini.google.com、grok.com、cursor.com | ② |
+
+### 手机端改动
+
+- 面板默认**收起**，页面右下角只留一个 44px 小圆钮；点开是底部卡片，右上角「收起」可关。
+- 面板换成**浅色毛玻璃**（半透明白 + `backdrop-filter`），字色深、对比度高。
+- 按钮 / 输入框按手指尺寸加大（≥36px 高，输入字号 16px 防 iOS 聚焦放大）。
+- 面板随页面类型只显示相关分区：店铺页显示「商品显示」；商品页显示「实时库存」；官网/发卡网显示「全网比价」。
+- 不劫持原页面布局：缺货隐藏用属性 + CSS，排序用坐标重排（与 ① 相同）。
+
+## 参考来源
+
+本脚本是以下四个开源脚本的融合改编，功能与实现参考了它们的代码：
+
+1. **链动小铺增强工具** — SuperMaxine  
+   <https://github.com/SuperMaxine/ldxp-hide-out-of-stock>（v1.4.0，仓库未标注许可证）  
+   参考：隐藏缺货（`.stock.rank0` / 文字「缺货」）、价格排序、瀑布流重排、设置面板结构、自动填写。
+
+2. **AI会员比价助手** — aibijia.top（MIT）  
+   <https://greasyfork.org/zh-CN/scripts/612922>（v1.2.0）  
+   参考：`HOST_RULES` / `RULES` 识别、`monthly-history.json` 与 `/p/<slug>/` meta 解析、比价展示。
+
+3. **链动小铺 · 隐藏缺货** — Greasy Fork 595073（仓库未标注许可证）  
+   <https://greasyfork.org/zh-CN/scripts/595073>（v1.0.0）  
+   参考：缺货判定与「隐藏缺货（已隐藏 N 件）」开关思路。
+
+4. **卡网助手（kawang-assistant）** — coderdkai（MIT）  
+   <https://github.com/coderdkai/kawang-assistant>（v4.2.0）  
+   参考：wzyp / 16688 适配器、`/shopApi/Shop/goodsInfo` + `goodsList`、`/shopApi/goods/detail` 真库存查询、并发 3 / 主机间隔 300ms 调度、库存角标样式、联系方式/安全密码的 GM 存储与自动填写。
+
+许可证说明：④ 与 ② 为 MIT，保留署名即可；① 与 ③ 仓库未声明许可证，本脚本仅供个人自用与学习参考，若原作者介意请联系删除或补上许可证。
+
+## 设置与数据
+
+- 联系方式、安全密码、隐藏缺货开关、排序方式都存在油猴本地存储（`GM_getValue` / `GM_setValue`）。
+- 脚本不自动提交订单，不读取账户数据。
+- 唯一的外域请求：`aibijia.top`（比价数据）。
+- 设置入口：小圆钮 → 面板，或油猴菜单「✏️ 设置联系方式」「🔑 设置安全密码」。
+
+## 已知限制
+
+- 只在模拟 DOM 中测过（jsdom）与本地测试页验证过；真实 wzyp / 16688 / 链动小铺 手机页 DOM 与桌面可能不同，若某个页面没生效，请反馈具体网址。
+- 比价数据依赖 aibijia.top 的页面结构，若它改版可能失效。
