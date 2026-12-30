@@ -1,5 +1,7 @@
 # 卡网助手 · 手机融合版
 
+v1.1.0（2026-12-30）：适配 wzyp 手机 H5（`.goods-item` 布局）与 16688 手机店铺页（`.product-card` / `.goods-card`），修复手机端隐藏缺货留空洞不重排；库存角标补上 wzyp H5 价和 16688 手机详情页。
+
 把四个油猴脚本合成为一个，面向手机浏览器 / 手机油猴（Tampermonkey、Violentmonkey 等）。
 
 ## 安装
@@ -18,6 +20,13 @@
 | 自动填联系方式 + 安全密码 | 链动小铺 / wzyp / 16688 | ①④ |
 | 实时库存角标（余 N / 缺货） | wzyp `/item/*`、16688 `/goods/*` | ④ |
 | aibijia.top 全网比价（地板价 / 质保参考价 / 收录数） | 16688、wzyp、kmdian、catfk、kami.su、chatgpt.com、claude.ai、gemini.google.com、grok.com、cursor.com | ② |
+
+### v1.1.0 改动（手机端适配）
+
+- **wzyp 手机 H5**（`wzyp.cn/shop/*` 是另一套 `/package/shop-h5` 页面，容器 `item-selector=".goods-item"`、卡片 `.goods-item`）：隐藏缺货后现在会重新按列摆放（不再留大洞），价格排序生效。
+- **16688 手机店铺页**（`.product-card` + `.product-badge.is-out`、`.goods-card.is-soldout`）：隐藏缺货 + 价格排序生效。
+- **库存角标**：wzyp 手机商品页价格锚点（`.bottom_btns .goods-price` 下的 `.nowPrice`）与 16688 手机详情页（`.meta-row .meta-item` 的「库存很少 / 缺货」）都能挂上「余 N / 缺货」。
+- 16688 手机店铺页也显示「商品显示 / 隐藏缺货」分区。
 
 ### 手机端改动
 
