@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         卡网助手·手机融合版
 // @namespace    https://github.com/Gravitationalplanet/kawang-assistant-mobile
-// @version      1.2.1
+// @version      1.2.2
 // @description  链动小铺/wzyp/16688/ldxp 增强：隐藏缺货、价格排序、自动填联系方式与安全密码、实时库存角标、aibijia.top 全网比价；手机端小圆钮可收起，浅色毛玻璃面板；适配 wzyp 手机 H5 与 16688 手机模板
 // @author       Gravitationalplanet（融合自 SuperMaxine、coderdkai、aibijia.top、GreasyFork 595073）
 // @license      MIT
@@ -677,7 +677,8 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
     return entry.value;
   }
   function setCachedStock(cacheKey, value) {
-    if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+    // 16688 某类商品返回 stock_available_quantity = -1（不限量/未设上限）
+    if (typeof value === 'number' && Number.isFinite(value) && value >= -1) {
       stockCache.set(cacheKey, { value: value, ts: Date.now() });
     }
   }
@@ -690,7 +691,12 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
     if (existing) return existing;
     const pending = stockScheduler.run('www.16688.com.cn', function () {
       return postJson('/shopApi/goods/detail', { goods_no: goodsNo }).then(function (res) {
-        const qty = res && res.data ? res.data.stock_available_quantity : undefined;
+        const d = res && res.data;
+        if (!d) return null;
+        const qty = d.stock_available_quantity;
+        const status = d.stock_available_status;
+        // status==='out' 时 qty 可能为 0；'out' 优先
+        if (status === 'out') { setCachedStock(cacheKey, 0); return 0; }
         if (typeof qty === 'number') { setCachedStock(cacheKey, qty); return qty; }
         return null;
       });
@@ -856,15 +862,26 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
     var stockMeta = metaItems.filter(function (el) {
       return /^(库存|缺货|有货|售罄)/.test((el.textContent || '').trim());
     })[0];
-    if (!stockMeta) return;
     var isOos = qty === 0;
-    var desiredText = isOos ? '缺货' : '余 ' + qty;
+    var unlimited = qty < 0;
+    var desiredText = isOos ? '缺货' : (unlimited ? '不限量' : '余 ' + qty);
+    // 优先挂在库存 meta 后；无库存 meta（如 status='' 且 qty=-1 不限量商品）挂到 .meta-row 末尾
+    var anchor = stockMeta;
+    if (!anchor) {
+      anchor = metaItems[0] || null;
+      if (!anchor) {
+        var row = document.querySelector('.meta-row');
+        anchor = row || null;
+      }
+    }
+    if (!anchor) return;
     var existing = document.getElementById(BADGE_16688_ID);
     if (existing && existing.dataset.itemKey === goodsNo && existing.textContent === desiredText) return;
     if (existing) existing.remove();
     var badge = makePill(BADGE_16688_ID, desiredText, isOos, goodsNo);
     badge.style.marginLeft = '6px';
-    stockMeta.insertAdjacentElement('afterend', badge);
+    if (stockMeta) stockMeta.insertAdjacentElement('afterend', badge);
+    else anchor.appendChild(badge);
     updatePanelDynamic();
   }
 
@@ -1236,7 +1253,7 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
     if (showStock) {
       const key = (is16688 ? '16688:' : 'wzyp:') + route.itemKey;
       const qty = getCachedStock(key);
-      setText(panelRefs.stockText, typeof qty === 'number' ? (qty === 0 ? '当前缺货（余 0）' : '当前有货：余 ' + qty) : '查询中…');
+      setText(panelRefs.stockText, typeof qty === 'number' ? (qty === 0 ? '当前缺货（余 0）' : (qty < 0 ? '当前有货：不限量' : '当前有货：余 ' + qty)) : '查询中…');
     }
     setHidden(panelRefs.buySec, !(isWzyp || isLdxp || is16688));
     const rule = detectBenchRule();
