@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         卡网助手·手机融合版
 // @namespace    https://github.com/Gravitationalplanet/kawang-assistant-mobile
-// @version      1.1.0
+// @version      1.2.0
 // @description  链动小铺/wzyp/16688/ldxp 增强：隐藏缺货、价格排序、自动填联系方式与安全密码、实时库存角标、aibijia.top 全网比价；手机端小圆钮可收起，浅色毛玻璃面板；适配 wzyp 手机 H5 与 16688 手机模板
 // @author       Gravitationalplanet（融合自 SuperMaxine、coderdkai、aibijia.top、GreasyFork 595073）
 // @license      MIT
@@ -53,6 +53,7 @@
   const LIST_CONTAINER_SELECTOR = '.goods-list';
   const GROUP_CONTAINER_SELECTOR = '.goods-group-content';
   const HIDDEN_ATTRIBUTE = 'kwm-oos-hidden';
+  const KW_HIDDEN_ATTRIBUTE = 'kwm-kw-hidden';
   const ROOT_STATE_ATTRIBUTE = 'kwm-hide-oos';
   const STYLE_ID = 'kwm-style';
   const FAB_ID = 'kwm-fab';
@@ -61,6 +62,8 @@
   const KEY = {
     hideOutOfStock: 'hideOutOfStock',
     sortOrder: 'sortOrder',
+    keywordFilter: 'keywordFilter',
+    keywordMode: 'keywordMode',
     contact: 'contact',
     safePassword: 'safe_password',
     legacyContact: 'checkoutContact',
@@ -93,12 +96,31 @@
 
   /* ===================== 状态 ===================== */
   const savedSort = gmGet(KEY.sortOrder, 'default');
+  const savedKwMode = gmGet(KEY.keywordMode, 'hide');
   const state = {
     hideOutOfStock: gmGet(KEY.hideOutOfStock, true) !== false,
     sortOrder: ['default', 'asc', 'desc'].indexOf(savedSort) >= 0 ? savedSort : 'default',
+    keywordFilter: String(gmGet(KEY.keywordFilter, '') || ''),
+    keywordMode: savedKwMode === 'only' ? 'only' : 'hide',
     panelOpen: false,
-    productStats: { total: 0, outOfStock: 0 },
+    productStats: { total: 0, outOfStock: 0, kwHidden: 0 },
   };
+
+  /* ---- 关键词过滤 ---- */
+  function keywordList() {
+    return String(state.keywordFilter || '')
+      .split(/[\s,，、;；|]+/)
+      .map(function (x) { return x.trim().toLowerCase(); })
+      .filter(Boolean);
+  }
+
+  function cardMatchesKeyword(card, kws) {
+    var text = (card.textContent || '').toLowerCase();
+    for (var i = 0; i < kws.length; i++) {
+      if (text.indexOf(kws[i]) >= 0) return true;
+    }
+    return false;
+  }
 
   /* ===================== 路由 ===================== */
   function currentRoute() {
@@ -363,9 +385,18 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
   }
 
   function setCardVisibility(card) {
-    const shouldHide = state.hideOutOfStock && isOutOfStockCard(card);
+    const kws = keywordList();
+    const hideOos = state.hideOutOfStock && isOutOfStockCard(card);
+    let hideKw = false;
+    if (kws.length > 0) {
+      const hit = cardMatchesKeyword(card, kws);
+      hideKw = state.keywordMode === 'only' ? !hit : hit;
+    }
+    const shouldHide = hideOos || hideKw;
     if (shouldHide) {
       card.setAttribute(HIDDEN_ATTRIBUTE, 'true');
+      if (hideKw) card.setAttribute(KW_HIDDEN_ATTRIBUTE, 'true');
+      else card.removeAttribute(KW_HIDDEN_ATTRIBUTE);
       card.style.setProperty('display', 'none', 'important');
       return true;
     }
@@ -373,6 +404,7 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
       card.removeAttribute(HIDDEN_ATTRIBUTE);
       card.style.removeProperty('display');
     }
+    card.removeAttribute(KW_HIDDEN_ATTRIBUTE);
     return false;
   }
 
@@ -395,16 +427,18 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
     return {
       total: cards.length,
       outOfStock: cards.filter(isOutOfStockCard).length,
+      kwHidden: cards.filter(function (c) { return c.getAttribute(KW_HIDDEN_ATTRIBUTE) === 'true'; }).length,
     };
   }
 
   function processFlowCards(containerSelector, cardSelector) {
-    const stats = { total: 0, outOfStock: 0 };
+    const stats = { total: 0, outOfStock: 0, kwHidden: 0 };
     const containers = document.querySelectorAll(containerSelector);
     for (const container of containers) {
       const cs = processFlowContainer(container, cardSelector);
       stats.total += cs.total;
       stats.outOfStock += cs.outOfStock;
+      stats.kwHidden += cs.kwHidden || 0;
     }
     return stats;
   }
@@ -419,7 +453,7 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
     } catch (e) {
       cards = [];
     }
-    if (cards.length === 0) return { total: 0, outOfStock: 0 };
+    if (cards.length === 0) return { total: 0, outOfStock: 0, kwHidden: 0 };
 
     const orderedCards = getOrderedCards(container, cards);
     const availableCards = [];
@@ -438,7 +472,7 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
 
     if (availableCards.length === 0) {
       container.style.height = '0px';
-      return { total: cards.length, outOfStock: cards.filter(isOutOfStockCard).length };
+      return { total: cards.length, outOfStock: cards.filter(isOutOfStockCard).length, kwHidden: cards.filter(function (c) { return c.getAttribute(KW_HIDDEN_ATTRIBUTE) === 'true'; }).length };
     }
 
     const columnWidth = standardWidths.length > 0
@@ -468,16 +502,17 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
     }
 
     container.style.height = Math.max.apply(null, columnHeights) + 'px';
-    return { total: cards.length, outOfStock: cards.filter(isOutOfStockCard).length };
+    return { total: cards.length, outOfStock: cards.filter(isOutOfStockCard).length, kwHidden: cards.filter(function (c) { return c.getAttribute(KW_HIDDEN_ATTRIBUTE) === 'true'; }).length };
   }
 
   function layoutAvailableCards() {
-    const stats = { total: 0, outOfStock: 0 };
+    const stats = { total: 0, outOfStock: 0, kwHidden: 0 };
     const containers = document.querySelectorAll(CONTAINER_SELECTOR);
     for (const container of containers) {
       const cs = layoutMasonryContainer(container);
       stats.total += cs.total;
       stats.outOfStock += cs.outOfStock;
+      stats.kwHidden += cs.kwHidden || 0;
     }
     return stats;
   }
@@ -492,6 +527,7 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
     state.productStats = {
       total: listStats.total + groupStats.total + g16688StatsA.total + g16688StatsB.total + g16688StatsC.total + masonryStats.total,
       outOfStock: listStats.outOfStock + groupStats.outOfStock + g16688StatsA.outOfStock + g16688StatsB.outOfStock + g16688StatsC.outOfStock + masonryStats.outOfStock,
+      kwHidden: (listStats.kwHidden || 0) + (groupStats.kwHidden || 0) + (g16688StatsA.kwHidden || 0) + (g16688StatsB.kwHidden || 0) + (g16688StatsC.kwHidden || 0) + (masonryStats.kwHidden || 0),
     };
   }
 
@@ -973,6 +1009,17 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
             <option value="desc">价格从高到低</option>
           </select>
         </div>
+        <div class="kwm-row">
+          <span class="kwm-label">关键词</span>
+          <input class="kwm-kw-input kwm-grow" type="text" autocomplete="off" spellcheck="false" placeholder="空格分隔，如 CDK 老号">
+        </div>
+        <div class="kwm-row">
+          <span class="kwm-label">过滤方式</span>
+          <select class="kwm-kw-mode kwm-grow">
+            <option value="hide">隐藏含关键词的</option>
+            <option value="only">只看含关键词的</option>
+          </select>
+        </div>
       </div>
       <div class="kwm-sec" data-sec="stock">
         <div class="kwm-sec-title">实时库存</div>
@@ -1030,6 +1077,8 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
       benchLink: panel.querySelector('.kwm-bench-link'),
       checkbox: panel.querySelector('.kwm-hide-checkbox'),
       sortSelect: panel.querySelector('.kwm-sort-select'),
+      kwInput: panel.querySelector('.kwm-kw-input'),
+      kwMode: panel.querySelector('.kwm-kw-mode'),
       contactInput: panel.querySelector('.kwm-contact-input'),
       passwordInput: panel.querySelector('.kwm-password-input'),
       saveBtn: panel.querySelector('.kwm-save-btn'),
@@ -1054,6 +1103,29 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
       updatePanelDynamic();
     });
 
+    var kwTimer = null;
+    panelRefs.kwInput.addEventListener('input', function () {
+      state.keywordFilter = panelRefs.kwInput.value;
+      clearTimeout(kwTimer);
+      kwTimer = setTimeout(function () {
+        gmSet(KEY.keywordFilter, state.keywordFilter);
+        processProducts();
+        updatePanelDynamic();
+      }, 180);
+    });
+    panelRefs.kwInput.addEventListener('change', function () {
+      state.keywordFilter = panelRefs.kwInput.value;
+      gmSet(KEY.keywordFilter, state.keywordFilter);
+      processProducts();
+      updatePanelDynamic();
+    });
+    panelRefs.kwMode.addEventListener('change', function () {
+      state.keywordMode = panelRefs.kwMode.value === 'only' ? 'only' : 'hide';
+      gmSet(KEY.keywordMode, state.keywordMode);
+      processProducts();
+      updatePanelDynamic();
+    });
+
     panelRefs.saveBtn.addEventListener('click', saveContactSettings);
     panelRefs.clearBtn.addEventListener('click', clearContactSettings);
     [panelRefs.contactInput, panelRefs.passwordInput].forEach(function (input) {
@@ -1068,6 +1140,8 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
     panelRefs.passwordInput.value = readSafePassword();
     panelRefs.checkbox.checked = state.hideOutOfStock;
     panelRefs.sortSelect.value = state.sortOrder;
+    panelRefs.kwInput.value = state.keywordFilter;
+    panelRefs.kwMode.value = state.keywordMode;
 
     ui = { fab: fab, panel: panel };
     updatePanelDynamic();
@@ -1136,6 +1210,8 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
     if (showShop) {
       panelRefs.checkbox.checked = state.hideOutOfStock;
       panelRefs.sortSelect.value = state.sortOrder;
+      if (document.activeElement !== panelRefs.kwInput) panelRefs.kwInput.value = state.keywordFilter;
+      panelRefs.kwMode.value = state.keywordMode;
     }
     const showStock = route.item && (isWzyp || is16688);
     setHidden(panelRefs.stockSec, !showStock);
@@ -1169,9 +1245,13 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
 
     const lines = [];
     if (showShop) {
-      lines.push(state.hideOutOfStock
+      var kwN = state.productStats.kwHidden || 0;
+      var kwOn = keywordList().length > 0;
+      var base = state.hideOutOfStock
         ? '已隐藏 ' + state.productStats.outOfStock + ' / ' + state.productStats.total
-        : '显示全部 ' + state.productStats.total);
+        : '显示全部 ' + state.productStats.total;
+      if (kwOn) base += '，关键词过滤 ' + kwN + ' 件';
+      lines.push(base);
     }
     if (autofillMessage) lines.push(autofillMessage);
     else if (isWzyp || isLdxp || is16688) {
@@ -1244,6 +1324,15 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
         gmSet(KEY.safePassword, next.trim());
         if (panelRefs.passwordInput) panelRefs.passwordInput.value = next.trim();
         fillCheckoutFields(true);
+      });
+      GM_registerMenuCommand('🔍 设置商品关键词过滤', function () {
+        const next = prompt('关键词（空格分多个；留空关闭）：', state.keywordFilter || '');
+        if (next === null) return;
+        state.keywordFilter = next;
+        gmSet(KEY.keywordFilter, next);
+        if (panelRefs.kwInput) panelRefs.kwInput.value = next;
+        processProducts();
+        updatePanelDynamic();
       });
     } catch (e) {}
   }
