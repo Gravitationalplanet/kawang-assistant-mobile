@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         卡网助手·手机融合版
 // @namespace    https://github.com/Gravitationalplanet/kawang-assistant-mobile
-// @version      1.2.0
+// @version      1.2.1
 // @description  链动小铺/wzyp/16688/ldxp 增强：隐藏缺货、价格排序、自动填联系方式与安全密码、实时库存角标、aibijia.top 全网比价；手机端小圆钮可收起，浅色毛玻璃面板；适配 wzyp 手机 H5 与 16688 手机模板
 // @author       Gravitationalplanet（融合自 SuperMaxine、coderdkai、aibijia.top、GreasyFork 595073）
 // @license      MIT
@@ -794,6 +794,8 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
     if (el) { el.style.textDecoration = ''; el.style.opacity = ''; }
   }
 
+  // 底栏（.bottom_btns_wrap）是 flex space-between，角标若以普通流插入会挤宽左栏，
+  // 把「立即购买」挤出屏幕。所以底栏里改为绝对定位（不占布局宽度）。
   function applyWzypBadge(selector, badgeId, goodsKey, stockCount) {
     var priceEl = findPriceEl(selector);
     if (!priceEl) return;
@@ -805,8 +807,24 @@ html[${ROOT_STATE_ATTRIBUTE}="true"] .goods-card:has(.goods-stock-tag) {
     if (existing && existing.dataset.itemKey === goodsKey && existing.textContent === desiredText) return;
     if (existing) existing.remove();
     var badge = makePill(badgeId, desiredText, isOos, goodsKey);
-    badge.style.marginLeft = '8px';
-    priceEl.insertAdjacentElement('afterend', badge);
+    var isBottomBar = !!(priceEl.closest && priceEl.closest('.bottom_btns, .bottom_btns_wrap, .page-bottom'));
+    if (isBottomBar) {
+      // 锚到外层 .goods-price（包含 ¥ 和数字），绝对定位不占布局流量
+      var anchor = (priceEl.parentElement && priceEl.parentElement.classList.contains('goods-price'))
+        ? priceEl.parentElement : priceEl;
+      anchor.style.position = 'relative';
+      badge.style.position = 'absolute';
+      badge.style.right = '0';
+      badge.style.top = '-10px';
+      badge.style.marginLeft = '0';
+      badge.style.fontSize = '10px';
+      badge.style.lineHeight = '1.4';
+      badge.style.zIndex = '2';
+      anchor.appendChild(badge);
+    } else {
+      badge.style.marginLeft = '8px';
+      priceEl.insertAdjacentElement('afterend', badge);
+    }
   }
 
   function renderWzypStock() {
